@@ -58,7 +58,7 @@ fi
 # we install with --no-pair and pair later on another machine that has
 # Bluetooth (the pairing state can be copied over). See docs/no-bluetooth.md.
 NO_PAIR=0
-if command -v bluetoothctl >/dev/null && bluetoothctl show >/dev/null 2>&1; then
+if command -v bluetoothctl >/dev/null && timeout 5 bluetoothctl show >/dev/null 2>&1; then
   echo "Bluetooth adapter: found"
 elif [ -d /sys/class/bluetooth ] && [ -n "$(ls -A /sys/class/bluetooth 2>/dev/null)" ]; then
   echo "Bluetooth adapter: found (sysfs)"

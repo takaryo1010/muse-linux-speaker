@@ -45,7 +45,7 @@ else
 fi
 
 echo "== Bluetooth =="
-if command -v bluetoothctl >/dev/null && bluetoothctl show >/dev/null 2>&1; then
+if command -v bluetoothctl >/dev/null && timeout 5 bluetoothctl show >/dev/null 2>&1; then
   ok "Bluetooth adapter present"
 else
   info "No Bluetooth adapter (only needed for pairing - see docs/no-bluetooth.md)"
