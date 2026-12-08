@@ -45,6 +45,7 @@ if [ -f "$CONFIG_FILE" ]; then
   . "$CONFIG_FILE"
   [ -n "${VM_ID:-}" ] && ok "VM_ID is set" || ng "VM_ID is empty in $CONFIG_FILE"
   info "WAKE_SENSITIVITY=${WAKE_SENSITIVITY:-default}  MIC_THRESHOLD=${MIC_THRESHOLD:-0}"
+  info "MODE=${MODE:-input}  WHISPER_MODEL=${WHISPER_MODEL:-small}"
 else
   ng "config not found: $CONFIG_FILE (run ./install.sh)"
 fi
@@ -69,3 +70,10 @@ fi
 echo "== Wake word runtime =="
 VENV="$DATA_DIR/muse-gadget-sdk/linux/.venv-wakeword/bin/musegadget"
 [ -x "$VENV" ] && ok "wake word venv present" || ng "wake word venv missing (run ./install.sh)"
+
+if [ "${MODE:-input}" != "call" ]; then
+  echo "== Voice input mode =="
+  [ -f "$DATA_DIR/voice-input.py" ] && ok "voice-input.py installed" || ng "voice-input.py missing (run ./install.sh)"
+  VENV_PY="$DATA_DIR/muse-gadget-sdk/linux/.venv-wakeword/bin/python"
+  "$VENV_PY" -c "import faster_whisper" 2>/dev/null && ok "faster-whisper installed" || ng "faster-whisper missing (run ./install.sh)"
+fi
