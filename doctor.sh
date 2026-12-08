@@ -58,12 +58,12 @@ fi
 
 echo "== Audio devices =="
 if command -v arecord >/dev/null; then
-  arecord -l 2>/dev/null | grep -q 'card' && ok "capture device found" || ng "no capture device (microphone?)"
+  arecord -l 2>/dev/null | grep -q 'card' && ok "capture device found" || info "no ALSA capture card listed (PipeWire systems may still work; the wake word test is the real check)"
 else
   info "arecord not available; check your microphone in the system sound settings"
 fi
 if command -v aplay >/dev/null; then
-  aplay -l 2>/dev/null | grep -q 'card' && ok "playback device found" || ng "no playback device (speaker?)"
+  aplay -l 2>/dev/null | grep -q 'card' && ok "playback device found" || info "no ALSA playback card listed (PipeWire systems may still work)"
 fi
 
 echo "== Wake word runtime =="
