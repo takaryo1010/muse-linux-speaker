@@ -11,12 +11,19 @@
 #   WAKE_SENSITIVITY    low | default | high   (default: default)
 #   WHISPER_MODEL       faster-whisper model   (default: small)
 #   VOICE_RMS_THRESHOLD speech level threshold (default: 500)
+#   ACK_MODE            voice | beep | off     (default: voice)
+#                       acknowledgement played right after the wake word,
+#                       so the speaker knows they were heard and can start
+#                       talking. "voice" speaks a short reply with Open
+#                       JTalk when available and falls back to a chime.
+import glob
 import os
 import shutil
 import subprocess
 import sys
 import time
 import warnings
+import wave
 
 warnings.filterwarnings("ignore")
 
@@ -34,6 +41,10 @@ SILENCE_END_S = 1.2        # stop recording after this much trailing silence
 NO_SPEECH_TIMEOUT_S = 5.0  # give up when nothing is said after the wake word
 MAX_RECORD_S = 30.0
 
+ACK_MODE = os.environ.get("ACK_MODE", "voice")
+ACK_TEXT = "はい"
+ACK_CACHE = os.path.expanduser("~/.local/share/muse-speaker/ack-voice.wav")
+
 
 def log(message):
     print(f"[voice-input] {message}", flush=True)
@@ -44,6 +55,84 @@ def rms_of(pcm_bytes):
     if samples.size == 0:
         return 0.0
     return float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)))
+
+
+def make_chime():
+    """Two soft sine tones, generated locally; no assets or TTS needed."""
+    parts = []
+    for freq, dur in ((880.0, 0.09), (1318.5, 0.13)):
+        t = np.arange(int(SAMPLE_RATE * dur)) / SAMPLE_RATE
+        tone = np.sin(2 * np.pi * freq * t) * np.hanning(t.size)
+        parts.append(tone)
+    samples = np.concatenate(parts) * 0.35
+    return (samples * 32767).astype(np.int16)
+
+
+def read_wav_mono16(path):
+    """Read a WAV file as int16 mono samples at SAMPLE_RATE, or None."""
+    try:
+        with wave.open(path, "rb") as wf:
+            rate = wf.getframerate()
+            channels = wf.getnchannels()
+            if wf.getsampwidth() != 2:
+                return None
+            frames = wf.readframes(wf.getnframes())
+    except Exception:
+        return None
+    samples = np.frombuffer(frames, dtype=np.int16).astype(np.float64)
+    if channels > 1:
+        samples = samples.reshape(-1, channels).mean(axis=1)
+    if rate != SAMPLE_RATE and samples.size:
+        x_old = np.linspace(0.0, 1.0, samples.size)
+        x_new = np.linspace(0.0, 1.0, int(samples.size * SAMPLE_RATE / rate))
+        samples = np.interp(x_new, x_old, samples)
+    return samples.astype(np.int16)
+
+
+def synthesize_voice_ack():
+    """Speak ACK_TEXT once with Open JTalk and cache the WAV. Returns int16
+    samples, or None when Open JTalk (dictionary + voice) is unavailable."""
+    if os.path.isfile(ACK_CACHE):
+        cached = read_wav_mono16(ACK_CACHE)
+        if cached is not None and cached.size:
+            return cached
+    open_jtalk = shutil.which("open_jtalk")
+    dic = "/var/lib/mecab/dic/open-jtalk/naist-jdic"
+    voices = sorted(glob.glob("/usr/share/hts-voice/**/*.htsvoice",
+                               recursive=True))
+    if not open_jtalk or not os.path.isdir(dic) or not voices:
+        return None
+    try:
+        os.makedirs(os.path.dirname(ACK_CACHE), exist_ok=True)
+        subprocess.run(
+            [open_jtalk, "-x", dic, "-m", voices[0], "-ow", ACK_CACHE],
+            input=ACK_TEXT.encode("utf-8"), timeout=20, check=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return read_wav_mono16(ACK_CACHE)
+    except Exception:
+        return None
+
+
+def prepare_ack():
+    """Build the acknowledgement samples to play after the wake word."""
+    if ACK_MODE == "off":
+        return None
+    if ACK_MODE == "voice":
+        samples = synthesize_voice_ack()
+        if samples is not None and samples.size:
+            log("ack sound: voice")
+            return samples
+        log("ack sound: voice unavailable, using chime")
+    return make_chime()
+
+
+def play_ack(samples):
+    try:
+        with sd.RawOutputStream(samplerate=SAMPLE_RATE, channels=1,
+                                dtype="int16") as out:
+            out.write(samples.tobytes())
+    except Exception as exc:  # never let the ack kill the listener
+        log(f"ack playback failed: {exc}")
 
 
 def find_musegadget():
@@ -98,6 +187,7 @@ def main():
     log(f"loading whisper model '{WHISPER_MODEL}' (the first run downloads it)...")
     model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
     detector = WakeWordDetector(sensitivity=WAKE_SENSITIVITY)
+    ack = prepare_ack()
     log("listening for 'Hey Muse'...")
 
     with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1,
@@ -106,8 +196,14 @@ def main():
             data, _overflowed = stream.read(CHUNK_FRAMES)
             if not detector.feed(bytes(data)):
                 continue
-            log("wake word detected; recording...")
+            log("wake word detected")
             detector.reset()
+            if ack is not None:
+                play_ack(ack)
+                # Discard the ack's own echo so it is not heard as speech.
+                for _ in range(3):
+                    stream.read(CHUNK_FRAMES)
+            log("recording...")
             audio = record_utterance(stream)
             if audio is None:
                 log("no speech heard; back to listening.")
