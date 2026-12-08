@@ -112,6 +112,30 @@ EOF
   rm -f "$TMP_INSTALL"
 fi
 
+# ------------------------------------------- pairing store read access (ACL)
+# The voice client runs as your user, but the pairing store lives in
+# /var/lib/musegadget (root-owned). The daemon owns and refreshes the
+# credentials; the client only reads them. Grant read access with ACLs so
+# the wake word listener can start.
+if [ -d /var/lib/musegadget ]; then
+  say "Granting your user read access to the pairing store"
+  ME="$(id -un)"
+  if command -v setfacl >/dev/null; then
+    sudo setfacl -m "u:$ME:rx" /var/lib/musegadget
+    sudo setfacl -d -m "u:$ME:r" /var/lib/musegadget
+    for f in pairing.json sdk_token identity.json; do
+      if [ -e "/var/lib/musegadget/$f" ]; then
+        sudo setfacl -m "u:$ME:r" "/var/lib/musegadget/$f"
+      fi
+    done
+  else
+    warn "setfacl not found (install the 'acl' package), then run:"
+    warn "  sudo setfacl -m u:$ME:rx /var/lib/musegadget"
+    warn "  sudo setfacl -d -m u:$ME:r /var/lib/musegadget"
+    warn "  sudo setfacl -m u:$ME:r /var/lib/musegadget/pairing.json /var/lib/musegadget/sdk_token /var/lib/musegadget/identity.json"
+  fi
+fi
+
 # ------------------------------------------------------------ voice + wake
 say "Installing voice support and the Hey Muse wake word"
 

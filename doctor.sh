@@ -35,6 +35,11 @@ else
 fi
 
 echo "== Config =="
+if [ -r /var/lib/musegadget/pairing.json ]; then
+  ok "pairing store is readable by your user"
+else
+  ng "pairing store not readable (the listener needs the ACL grant from install.sh)"
+fi
 if [ -f "$CONFIG_FILE" ]; then
   # shellcheck disable=SC1090
   . "$CONFIG_FILE"
