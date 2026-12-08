@@ -16,11 +16,18 @@
 #                       so the speaker knows they were heard and can start
 #                       talking. "voice" speaks a short reply with Open
 #                       JTalk when available and falls back to a chime.
+#   RETRY_MODE          voice | beep | off     (default: voice)
+#                       prompt played when nothing was heard or the
+#                       transcription came back empty; one retry is then
+#                       recorded without the wake word.
+#   THINKING_SOUND      on | off               (default: on)
+#                       soft tick repeated while Whisper transcribes.
 import glob
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import warnings
 import wave
@@ -44,6 +51,12 @@ MAX_RECORD_S = 30.0
 ACK_MODE = os.environ.get("ACK_MODE", "voice")
 ACK_TEXT = "はい"
 ACK_CACHE = os.path.expanduser("~/.local/share/muse-speaker/ack-voice.wav")
+
+RETRY_MODE = os.environ.get("RETRY_MODE", "voice")
+RETRY_TEXT = "すみません、もう一度お願いします"
+RETRY_CACHE = os.path.expanduser("~/.local/share/muse-speaker/ack-retry.wav")
+
+THINKING_SOUND = os.environ.get("THINKING_SOUND", "on") == "on"
 
 
 def log(message):
@@ -89,11 +102,11 @@ def read_wav_mono16(path):
     return samples.astype(np.int16)
 
 
-def synthesize_voice_ack():
-    """Speak ACK_TEXT once with Open JTalk and cache the WAV. Returns int16
+def synthesize_voice(text, cache_path):
+    """Speak text once with Open JTalk and cache the WAV. Returns int16
     samples, or None when Open JTalk (dictionary + voice) is unavailable."""
-    if os.path.isfile(ACK_CACHE):
-        cached = read_wav_mono16(ACK_CACHE)
+    if os.path.isfile(cache_path):
+        cached = read_wav_mono16(cache_path)
         if cached is not None and cached.size:
             return cached
     open_jtalk = shutil.which("open_jtalk")
@@ -103,12 +116,12 @@ def synthesize_voice_ack():
     if not open_jtalk or not os.path.isdir(dic) or not voices:
         return None
     try:
-        os.makedirs(os.path.dirname(ACK_CACHE), exist_ok=True)
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
         subprocess.run(
-            [open_jtalk, "-x", dic, "-m", voices[0], "-ow", ACK_CACHE],
-            input=ACK_TEXT.encode("utf-8"), timeout=20, check=True,
+            [open_jtalk, "-x", dic, "-m", voices[0], "-ow", cache_path],
+            input=text.encode("utf-8"), timeout=20, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        return read_wav_mono16(ACK_CACHE)
+        return read_wav_mono16(cache_path)
     except Exception:
         return None
 
@@ -118,7 +131,7 @@ def prepare_ack():
     if ACK_MODE == "off":
         return None
     if ACK_MODE == "voice":
-        samples = synthesize_voice_ack()
+        samples = synthesize_voice(ACK_TEXT, ACK_CACHE)
         if samples is not None and samples.size:
             log("ack sound: voice")
             return samples
@@ -126,13 +139,74 @@ def prepare_ack():
     return make_chime()
 
 
-def play_ack(samples):
+def make_retry_chime():
+    """Two descending tones: distinct from the wake ack chime."""
+    parts = []
+    for freq, dur in ((659.3, 0.10), (440.0, 0.16)):
+        t = np.arange(int(SAMPLE_RATE * dur)) / SAMPLE_RATE
+        tone = np.sin(2 * np.pi * freq * t) * np.hanning(t.size)
+        parts.append(tone)
+    samples = np.concatenate(parts) * 0.35
+    return (samples * 32767).astype(np.int16)
+
+
+def prepare_retry():
+    """Build the 'please say that again' prompt samples."""
+    if RETRY_MODE == "off":
+        return None
+    if RETRY_MODE == "voice":
+        samples = synthesize_voice(RETRY_TEXT, RETRY_CACHE)
+        if samples is not None and samples.size:
+            log("retry prompt: voice")
+            return samples
+        log("retry prompt: voice unavailable, using chime")
+    return make_retry_chime()
+
+
+def play_sound(samples):
+    """Play int16 mono samples. Returns False on failure; never raises."""
     try:
         with sd.RawOutputStream(samplerate=SAMPLE_RATE, channels=1,
                                 dtype="int16") as out:
             out.write(samples.tobytes())
-    except Exception as exc:  # never let the ack kill the listener
-        log(f"ack playback failed: {exc}")
+        return True
+    except Exception:
+        return False
+
+
+def make_tick():
+    t = np.arange(int(SAMPLE_RATE * 0.06)) / SAMPLE_RATE
+    tone = np.sin(2 * np.pi * 660.0 * t) * np.hanning(t.size)
+    return (tone * 0.12 * 32767).astype(np.int16)
+
+
+TICK = make_tick()
+
+
+def transcribe(model, audio):
+    """Transcribe with faster-whisper, ticking softly while it works so
+    the speaker can hear that the PC is thinking, not stuck."""
+    stop = threading.Event()
+
+    def ticker():
+        if stop.wait(1.2):
+            return
+        while not stop.is_set():
+            play_sound(TICK)
+            if stop.wait(2.0):
+                return
+
+    thread = None
+    if THINKING_SOUND:
+        thread = threading.Thread(target=ticker, daemon=True)
+        thread.start()
+    try:
+        segments, _info = model.transcribe(audio, language="ja", beam_size=1)
+        return "".join(segment.text for segment in segments).strip()
+    finally:
+        stop.set()
+        if thread is not None:
+            thread.join(timeout=1.0)
 
 
 def find_musegadget():
@@ -188,6 +262,7 @@ def main():
     model = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
     detector = WakeWordDetector(sensitivity=WAKE_SENSITIVITY)
     ack = prepare_ack()
+    retry = prepare_retry()
     log("listening for 'Hey Muse'...")
 
     with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1,
@@ -199,30 +274,35 @@ def main():
             log("wake word detected")
             detector.reset()
             if ack is not None:
-                play_ack(ack)
+                play_sound(ack)
                 # Discard the ack's own echo so it is not heard as speech.
                 for _ in range(3):
                     stream.read(CHUNK_FRAMES)
-            log("recording...")
-            audio = record_utterance(stream)
-            if audio is None:
-                log("no speech heard; back to listening.")
-                continue
-            try:
-                segments, _info = model.transcribe(audio, language="ja", beam_size=1)
-                text = "".join(segment.text for segment in segments).strip()
-            except Exception as exc:  # keep the listener alive
-                log(f"transcription failed: {exc}")
-                continue
-            if not text:
-                log("empty transcription; back to listening.")
-                continue
-            log(f"sending: {text}")
-            try:
-                subprocess.run([musegadget, "send-user-msg", text],
-                               timeout=30, check=False)
-            except Exception as exc:
-                log(f"send failed: {exc}")
+            for attempt in range(2):
+                log("recording...")
+                audio = record_utterance(stream)
+                text = ""
+                if audio is not None:
+                    try:
+                        text = transcribe(model, audio)
+                    except Exception as exc:  # keep the listener alive
+                        log(f"transcription failed: {exc}")
+                if text:
+                    log(f"sending: {text}")
+                    try:
+                        subprocess.run([musegadget, "send-user-msg", text],
+                                       timeout=30, check=False)
+                    except Exception as exc:
+                        log(f"send failed: {exc}")
+                    break
+                if attempt == 0 and retry is not None:
+                    log("not understood; asking for a retry.")
+                    play_sound(retry)
+                    # Discard the prompt's own echo before recording.
+                    for _ in range(3):
+                        stream.read(CHUNK_FRAMES)
+                    continue
+                log("not understood; back to listening.")
             log("listening for 'Hey Muse'...")
     return 0
 
