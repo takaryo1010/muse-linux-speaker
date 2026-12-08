@@ -1,0 +1,4 @@
+# Never commit real config or tokens.
+config.env
+*.env
+!config.example.env
