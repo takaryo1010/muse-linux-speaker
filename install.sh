@@ -75,7 +75,10 @@ mkdir -p "$CONFIG_DIR" "$DATA_DIR"
 
 # ---------------------------------------------------------------- SDK token
 say "Muse Gadget SDK token"
-if [ -z "${MUSE_SDK_TOKEN:-}" ]; then
+if command -v musegadget >/dev/null 2>&1 || [ -d /opt/musegadget ]; then
+  echo "Muse Gadget SDK already installed; the token is not needed again."
+  MUSE_SDK_TOKEN="${MUSE_SDK_TOKEN:-already-installed}"
+elif [ -z "${MUSE_SDK_TOKEN:-}" ]; then
   echo "Get a token at https://gadgets.muse.ai  (Account > SDK tokens),"
   echo "and read the Gadget SDK Terms there before continuing."
   read -rsp "Paste your SDK token (mgst_...): " MUSE_SDK_TOKEN; echo
