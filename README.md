@@ -103,6 +103,7 @@ cd muse-linux-speaker
 | `WHISPER_MODEL` | 音声入力モードの文字起こしモデル `tiny` / `base` / `small` / `medium`（大きいほど日本語が正確だが CPU では遅い） |
 | `VM_ID` | 接続先の Muse VM ID（`MODE=call` のとき必須） |
 | `WAKE_SENSITIVITY` | ウェイクワード感度 `low` / `default` / `high` |
+| `WAKE_DETECTOR` | ウェイクワード検出器 `both`（デフォルト：日本語TTS学習の独自検出器とSDK検出器のどちらかで発火）/ `custom`（独自のみ）/ `sdk`（SDKのみ）。独自検出器のモデルは `wake-model/` からインストールされる |
 | `MIC_THRESHOLD` | 通話モードのマイク入力の RMS しきい値（0 = 無効、0〜32767） |
 | `ACK_MODE` | ウェイクワード検知直後の合図 `voice`（「はい」の声、デフォルト）/ `beep`（チャイム）/ `off` |
 | `RETRY_MODE` | 聞き取れなかったときの促し `voice`（デフォルト）/ `beep` / `off` |

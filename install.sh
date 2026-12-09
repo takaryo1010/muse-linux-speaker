@@ -189,6 +189,14 @@ cp "$REPO_DIR/voice-input.py" "$DATA_DIR/voice-input.py"
 cp "$REPO_DIR/speak.py" "$DATA_DIR/speak.py"
 cp "$REPO_DIR/monitor.py" "$DATA_DIR/monitor.py"
 
+# Custom wake word model (trained on synthetic Japanese TTS samples of
+# the phrase; see tools/wake-training/). Used when WAKE_DETECTOR is
+# "custom" or "both" (the default).
+if [ -d "$REPO_DIR/wake-model" ]; then
+  mkdir -p "$DATA_DIR/wake-model"
+  cp "$REPO_DIR/wake-model/"* "$DATA_DIR/wake-model/"
+fi
+
 # A female HTS voice (tohoku-f01, Tohoku University) is easier to
 # hear than the stock male voice. Fetched into the data dir, no sudo.
 if ! ls "$DATA_DIR"/hts-voice/*/*.htsvoice >/dev/null 2>&1; then
@@ -224,6 +232,7 @@ ACK_MODE="voice"
 RETRY_MODE="voice"
 THINKING_SOUND="on"
 WAKE_GAIN="1.0"
+WAKE_DETECTOR="both"
 ALERT_EMAIL=""
 if [ -f "$CONFIG_FILE" ]; then
   # shellcheck disable=SC1090
@@ -251,6 +260,7 @@ WHISPER_MODEL=$WHISPER_MODEL
 VM_ID=$VM_ID
 WAKE_SENSITIVITY=$WAKE_SENSITIVITY
 WAKE_GAIN=$WAKE_GAIN
+WAKE_DETECTOR=$WAKE_DETECTOR
 MIC_THRESHOLD=$MIC_THRESHOLD
 ACK_MODE=$ACK_MODE
 RETRY_MODE=$RETRY_MODE
@@ -288,6 +298,7 @@ if [ "${MODE:-input}" = "call" ]; then
 else
   export WAKE_SENSITIVITY="${WAKE_SENSITIVITY:-default}"
   export WAKE_GAIN="${WAKE_GAIN:-1.0}"
+  export WAKE_DETECTOR="${WAKE_DETECTOR:-both}"
   export WHISPER_MODEL="${WHISPER_MODEL:-small}"
   export ACK_MODE="${ACK_MODE:-voice}"
   export RETRY_MODE="${RETRY_MODE:-voice}"
