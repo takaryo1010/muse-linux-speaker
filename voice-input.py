@@ -22,6 +22,7 @@
 #                       recorded without the wake word.
 #   THINKING_SOUND      on | off               (default: on)
 #                       soft tick repeated while Whisper transcribes.
+import collections
 import glob
 import os
 import shutil
@@ -223,9 +224,15 @@ def find_musegadget():
     return None
 
 
-def record_utterance(stream):
+def record_utterance(stream, ambient_rms=0.0):
     """Read from the open stream until trailing silence. Returns float32
-    mono samples at 16 kHz, or None when nothing was said."""
+    mono samples at 16 kHz, or None when nothing was said.
+
+    The speech threshold adapts to the room: a fixed floor misreads a
+    noisy room (fan, TV) as nonstop speech and every recording runs to
+    the maximum length, so use at least 3x the ambient level measured
+    just before the wake word."""
+    threshold = max(RMS_THRESHOLD, ambient_rms * 3.0)
     frames = []
     heard_speech = False
     silence_s = 0.0
@@ -234,7 +241,7 @@ def record_utterance(stream):
         data, _overflowed = stream.read(CHUNK_FRAMES)
         pcm = bytes(data)
         frames.append(pcm)
-        if rms_of(pcm) >= RMS_THRESHOLD:
+        if rms_of(pcm) >= threshold:
             heard_speech = True
             silence_s = 0.0
         else:
@@ -265,12 +272,15 @@ def main():
     retry = prepare_retry()
     log("listening for 'Hey Muse'...")
 
+    recent_rms = collections.deque(maxlen=50)  # last 5 s while idle
     with sd.RawInputStream(samplerate=SAMPLE_RATE, channels=1,
                            dtype="int16", blocksize=CHUNK_FRAMES) as stream:
         while True:
             data, _overflowed = stream.read(CHUNK_FRAMES)
+            recent_rms.append(rms_of(bytes(data)))
             if not detector.feed(bytes(data)):
                 continue
+            ambient = float(np.median(recent_rms)) if recent_rms else 0.0
             log("wake word detected")
             detector.reset()
             if ack is not None:
@@ -280,7 +290,7 @@ def main():
                     stream.read(CHUNK_FRAMES)
             for attempt in range(2):
                 log("recording...")
-                audio = record_utterance(stream)
+                audio = record_utterance(stream, ambient)
                 text = ""
                 if audio is not None:
                     try:
