@@ -198,6 +198,7 @@ WHISPER_MODEL="small"
 ACK_MODE="voice"
 RETRY_MODE="voice"
 THINKING_SOUND="on"
+WAKE_GAIN="2.0"
 ALERT_EMAIL=""
 if [ -f "$CONFIG_FILE" ]; then
   # shellcheck disable=SC1090
@@ -224,6 +225,7 @@ MODE=$MODE
 WHISPER_MODEL=$WHISPER_MODEL
 VM_ID=$VM_ID
 WAKE_SENSITIVITY=$WAKE_SENSITIVITY
+WAKE_GAIN=$WAKE_GAIN
 MIC_THRESHOLD=$MIC_THRESHOLD
 ACK_MODE=$ACK_MODE
 RETRY_MODE=$RETRY_MODE
@@ -260,6 +262,7 @@ if [ "${MODE:-input}" = "call" ]; then
   exec "$VENV_DIR/bin/musegadget" "${ARGS[@]}"
 else
   export WAKE_SENSITIVITY="${WAKE_SENSITIVITY:-default}"
+  export WAKE_GAIN="${WAKE_GAIN:-2.0}"
   export WHISPER_MODEL="${WHISPER_MODEL:-small}"
   export ACK_MODE="${ACK_MODE:-voice}"
   export RETRY_MODE="${RETRY_MODE:-voice}"

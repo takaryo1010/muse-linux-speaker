@@ -43,6 +43,11 @@ CHUNK_FRAMES = 1600  # 100 ms at 16 kHz
 CHUNK_S = CHUNK_FRAMES / SAMPLE_RATE
 
 WAKE_SENSITIVITY = os.environ.get("WAKE_SENSITIVITY", "default")
+# Gain applied only to the audio fed to the wake word detector (the
+# recording sent to Whisper is untouched). The detector is trained on
+# synthetic voices and under-fires on quiet real speech; a moderate
+# boost measurably helps, while hard clipping hurts again.
+WAKE_GAIN = float(os.environ.get("WAKE_GAIN", "2.0"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 RMS_THRESHOLD = float(os.environ.get("VOICE_RMS_THRESHOLD", "500"))
 SILENCE_END_S = 0.9        # stop recording after this much trailing silence
@@ -279,8 +284,16 @@ def main():
                            dtype="int16", blocksize=CHUNK_FRAMES) as stream:
         while True:
             data, _overflowed = stream.read(CHUNK_FRAMES)
-            recent_rms.append(rms_of(bytes(data)))
-            if not detector.feed(bytes(data)):
+            pcm = bytes(data)
+            recent_rms.append(rms_of(pcm))
+            if WAKE_GAIN != 1.0:
+                boosted = np.clip(
+                    np.frombuffer(pcm, dtype=np.int16).astype(np.float64)
+                    * WAKE_GAIN, -32768, 32767).astype(np.int16)
+                heard = detector.feed(boosted.tobytes())
+            else:
+                heard = detector.feed(pcm)
+            if not heard:
                 continue
             ambient = float(np.median(recent_rms)) if recent_rms else 0.0
             log("wake word detected")
