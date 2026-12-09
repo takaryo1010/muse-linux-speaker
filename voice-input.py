@@ -50,7 +50,7 @@ WAKE_SENSITIVITY = os.environ.get("WAKE_SENSITIVITY", "default")
 WAKE_GAIN = float(os.environ.get("WAKE_GAIN", "1.0"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 RMS_THRESHOLD = float(os.environ.get("VOICE_RMS_THRESHOLD", "500"))
-SILENCE_END_S = 0.9        # stop recording after this much trailing silence
+SILENCE_END_S = 0.7        # stop recording after this much trailing silence
 NO_SPEECH_TIMEOUT_S = 5.0  # give up when nothing is said after the wake word
 MAX_RECORD_S = 30.0
 
