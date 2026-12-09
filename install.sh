@@ -159,8 +159,8 @@ fi
 # extra into linux/.venv-wakeword inside the SDK clone.
 (
   cd "$SDK_CLONE"
-  bash linux/wakeword/setup.sh --dry-run
-  bash linux/wakeword/setup.sh --install-system-packages
+  bash linux/wakeword/setup.sh --reuse-venv --dry-run
+  bash linux/wakeword/setup.sh --reuse-venv --install-system-packages
 )
 
 VENV_MUSEGADGET="$SDK_CLONE/linux/.venv-wakeword/bin/musegadget"
