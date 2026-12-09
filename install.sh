@@ -186,7 +186,19 @@ else
 fi
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cp "$REPO_DIR/voice-input.py" "$DATA_DIR/voice-input.py"
+cp "$REPO_DIR/speak.py" "$DATA_DIR/speak.py"
 cp "$REPO_DIR/monitor.py" "$DATA_DIR/monitor.py"
+
+# Open JTalk powers the spoken replies and the voice acknowledgement.
+# Optional: without it the speaker falls back to chime sounds.
+if ! command -v open_jtalk >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then
+    echo "Installing Open JTalk for spoken replies (sudo)..."
+    sudo apt-get install -y open-jtalk open-jtalk-mecab-naist-jdic \
+      hts-voice-nitech-jp-atr503-m001 || \
+      warn "Open JTalk install failed; spoken replies stay off until it is installed."
+  fi
+fi
 
 # ------------------------------------------------------------------- config
 say "Configuration"
