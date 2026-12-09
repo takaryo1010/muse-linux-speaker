@@ -44,10 +44,10 @@ CHUNK_S = CHUNK_FRAMES / SAMPLE_RATE
 
 WAKE_SENSITIVITY = os.environ.get("WAKE_SENSITIVITY", "default")
 # Gain applied only to the audio fed to the wake word detector (the
-# recording sent to Whisper is untouched). The detector is trained on
-# synthetic voices and under-fires on quiet real speech; a moderate
-# boost measurably helps, while hard clipping hurts again.
-WAKE_GAIN = float(os.environ.get("WAKE_GAIN", "2.0"))
+# recording sent to Whisper is untouched). Measured on real recordings:
+# boosting helped a quiet internal mic but hurt a loud external mic
+# (clipping distortion), so the default is unity; tune per setup.
+WAKE_GAIN = float(os.environ.get("WAKE_GAIN", "1.0"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 RMS_THRESHOLD = float(os.environ.get("VOICE_RMS_THRESHOLD", "500"))
 SILENCE_END_S = 0.9        # stop recording after this much trailing silence
