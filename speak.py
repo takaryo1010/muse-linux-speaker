@@ -32,13 +32,16 @@ def find_openjtalk():
         if os.path.isdir(cand):
             dic = cand
             break
-    voice = None
-    for pattern in ("/usr/share/hts-voice/**/*.htsvoice",
-                    os.path.join(DATA_DIR, "hts-voice/**/*.htsvoice")):
-        hits = sorted(glob.glob(pattern, recursive=True))
-        if hits:
-            voice = hits[0]
-            break
+    hits = sorted(glob.glob("/usr/share/hts-voice/**/*.htsvoice",
+                             recursive=True))
+    hits += sorted(glob.glob(
+        os.path.join(DATA_DIR, "hts-voice/**/*.htsvoice"), recursive=True))
+    # Prefer a female voice (tohoku-f01 / mei) when one is installed;
+    # the stock nitech voice is a deep male voice.
+    female = [v for v in hits if "tohoku" in v or "mei" in v]
+    neutral = [v for v in female if "neutral" in v or "normal" in v]
+    voice = neutral[0] if neutral else (
+        female[0] if female else (hits[0] if hits else None))
     return binary, dic, voice
 
 
@@ -46,8 +49,11 @@ def synthesize(text, out_wav):
     binary, dic, voice = find_openjtalk()
     if not (binary and dic and voice):
         raise RuntimeError("Open JTalk is not installed")
-    # -fm shifts the pitch by semitones; the stock male voice is deep.
-    pitch = os.environ.get("SPEAK_PITCH", "4")
+    # -fm shifts the pitch by semitones; only the stock male voice
+    # needs lifting, female voices are used as-is.
+    pitch = os.environ.get("SPEAK_PITCH")
+    if pitch is None:
+        pitch = "0" if ("tohoku" in voice or "mei" in voice) else "4"
     subprocess.run(
         [binary, "-x", dic, "-m", voice, "-fm", pitch, "-ow", out_wav],
         input=text.encode("utf-8"), check=True,

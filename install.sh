@@ -189,6 +189,19 @@ cp "$REPO_DIR/voice-input.py" "$DATA_DIR/voice-input.py"
 cp "$REPO_DIR/speak.py" "$DATA_DIR/speak.py"
 cp "$REPO_DIR/monitor.py" "$DATA_DIR/monitor.py"
 
+# A female HTS voice (tohoku-f01, Tohoku University) is easier to
+# hear than the stock male voice. Fetched into the data dir, no sudo.
+if ! ls "$DATA_DIR"/hts-voice/*/*.htsvoice >/dev/null 2>&1; then
+  if curl -fsSL -o /tmp/tohoku-f01.zip \
+      https://github.com/icn-lab/htsvoice-tohoku-f01/archive/refs/heads/master.zip; then
+    mkdir -p "$DATA_DIR/hts-voice"
+    ( cd /tmp && rm -rf htsvoice-tohoku-f01-master && \
+      unzip -qo tohoku-f01.zip && \
+      cp -r htsvoice-tohoku-f01-master "$DATA_DIR/hts-voice/tohoku-f01" ) || \
+      warn "Female voice extraction failed; the male voice will be used."
+  fi
+fi
+
 # Open JTalk powers the spoken replies and the voice acknowledgement.
 # Optional: without it the speaker falls back to chime sounds.
 if ! command -v open_jtalk >/dev/null 2>&1; then

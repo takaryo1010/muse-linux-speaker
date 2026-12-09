@@ -119,13 +119,24 @@ def synthesize_voice(text, cache_path):
     dic = "/var/lib/mecab/dic/open-jtalk/naist-jdic"
     voices = sorted(glob.glob("/usr/share/hts-voice/**/*.htsvoice",
                                recursive=True))
+    voices += sorted(glob.glob(
+        os.path.join(DATA_DIR, "hts-voice/**/*.htsvoice"), recursive=True))
     if not open_jtalk or not os.path.isdir(dic) or not voices:
         return None
+    # Prefer a female voice (tohoku-f01 / mei) when one is installed;
+    # the stock nitech voice is a deep male voice.
+    female = [v for v in voices if "tohoku" in v or "mei" in v]
+    neutral = [v for v in female if "neutral" in v or "normal" in v]
+    voice = neutral[0] if neutral else (female[0] if female
+                                         else voices[0])
+    pitch = os.environ.get("SPEAK_PITCH")
+    if pitch is None:
+        pitch = "0" if female else "4"
     try:
         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
         subprocess.run(
-            [open_jtalk, "-x", dic, "-m", voices[0],
-             "-fm", os.environ.get("SPEAK_PITCH", "4"), "-ow", cache_path],
+            [open_jtalk, "-x", dic, "-m", voice,
+             "-fm", pitch, "-ow", cache_path],
             input=text.encode("utf-8"), timeout=20, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return read_wav_mono16(cache_path)
