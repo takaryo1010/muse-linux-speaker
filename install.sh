@@ -186,6 +186,7 @@ else
 fi
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cp "$REPO_DIR/voice-input.py" "$DATA_DIR/voice-input.py"
+cp "$REPO_DIR/monitor.py" "$DATA_DIR/monitor.py"
 
 # ------------------------------------------------------------------- config
 say "Configuration"
@@ -194,6 +195,10 @@ WAKE_SENSITIVITY="default"
 MIC_THRESHOLD="0"
 MODE="input"
 WHISPER_MODEL="small"
+ACK_MODE="voice"
+RETRY_MODE="voice"
+THINKING_SOUND="on"
+ALERT_EMAIL=""
 if [ -f "$CONFIG_FILE" ]; then
   # shellcheck disable=SC1090
   . "$CONFIG_FILE"
@@ -220,6 +225,10 @@ WHISPER_MODEL=$WHISPER_MODEL
 VM_ID=$VM_ID
 WAKE_SENSITIVITY=$WAKE_SENSITIVITY
 MIC_THRESHOLD=$MIC_THRESHOLD
+ACK_MODE=$ACK_MODE
+RETRY_MODE=$RETRY_MODE
+THINKING_SOUND=$THINKING_SOUND
+ALERT_EMAIL=$ALERT_EMAIL
 EOF
 chmod 600 "$CONFIG_FILE"
 
@@ -252,6 +261,9 @@ if [ "${MODE:-input}" = "call" ]; then
 else
   export WAKE_SENSITIVITY="${WAKE_SENSITIVITY:-default}"
   export WHISPER_MODEL="${WHISPER_MODEL:-small}"
+  export ACK_MODE="${ACK_MODE:-voice}"
+  export RETRY_MODE="${RETRY_MODE:-voice}"
+  export THINKING_SOUND="${THINKING_SOUND:-on}"
   exec "$VENV_DIR/bin/python" "$DATA_DIR/voice-input.py"
 fi
 EOF
@@ -286,12 +298,81 @@ systemctl --user daemon-reload
 systemctl --user enable --now muse-speaker.service || \
   warn "Service did not start yet (VM_ID may be unset). Check: systemctl --user status muse-speaker"
 
+# ------------------------------------------------------------ health monitor
+say "Installing the health monitor (email alerts on failure)"
+
+cat > "$UNIT_DIR/muse-speaker-monitor.service" <<EOF
+[Unit]
+Description=Muse Speaker - health monitor (emails on state change)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 $DATA_DIR/monitor.py
+EOF
+
+cat > "$UNIT_DIR/muse-speaker-monitor.timer" <<'EOF'
+[Unit]
+Description=Run the Muse Speaker health monitor every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+SMTP_FILE="$CONFIG_DIR/smtp.env"
+if [ ! -f "$SMTP_FILE" ] && [ -t 0 ]; then
+  echo "Email alerts need an SMTP account to send from (for Gmail, use an"
+  echo "app password: Google Account > Security > App passwords)."
+  read -rp "Set up email alerts now? [y/N]: " SETUP_SMTP
+  if [ "${SETUP_SMTP:-}" = "y" ] || [ "${SETUP_SMTP:-}" = "Y" ]; then
+    read -rp "SMTP host [smtp.gmail.com]: " SMTP_HOST
+    SMTP_HOST="${SMTP_HOST:-smtp.gmail.com}"
+    read -rp "SMTP port [587]: " SMTP_PORT
+    SMTP_PORT="${SMTP_PORT:-587}"
+    read -rp "SMTP user (your email address): " SMTP_USER
+    read -rsp "SMTP password (app password): " SMTP_PASS; echo
+    if [ -n "$SMTP_USER" ] && [ -n "$SMTP_PASS" ]; then
+      umask 077
+      cat > "$SMTP_FILE" <<EOF
+SMTP_HOST=$SMTP_HOST
+SMTP_PORT=$SMTP_PORT
+SMTP_USER=$SMTP_USER
+SMTP_PASS=$SMTP_PASS
+SMTP_FROM=$SMTP_USER
+EOF
+      chmod 600 "$SMTP_FILE"
+      echo "Saved $SMTP_FILE (permissions 600)."
+    else
+      warn "Empty user or password; skipping SMTP setup."
+    fi
+  fi
+fi
+if [ ! -f "$SMTP_FILE" ]; then
+  warn "Email alerts are not configured yet (no $SMTP_FILE)."
+  warn "The monitor still runs and logs; see README 'Monitoring and alerts' to set it up later."
+fi
+if [ -z "$ALERT_EMAIL" ]; then
+  warn "ALERT_EMAIL is empty in $CONFIG_FILE - set it to the address that should receive alerts."
+fi
+
+systemctl --user daemon-reload
+systemctl --user enable --now muse-speaker-monitor.timer || \
+  warn "Monitor timer did not start. Check: systemctl --user status muse-speaker-monitor.timer"
+
 say "Done"
 cat <<EOF
 - Config:  $CONFIG_FILE
 - Status:  systemctl --user status muse-speaker
 - Logs:    journalctl --user -u muse-speaker -f
 - Health:  ./doctor.sh
+- Monitor: systemctl --user status muse-speaker-monitor.timer
+  (checks the listener and daemon every 5 minutes and emails
+  ALERT_EMAIL when the state changes; sending needs smtp.env)
 In the default voice input mode, say "Hey Muse" and then speak one
 message: it is transcribed on this PC and sent to your Muse as text.
 For realtime voice calls instead, set MODE=call in the config (that

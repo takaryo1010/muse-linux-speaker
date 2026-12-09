@@ -77,3 +77,20 @@ if [ "${MODE:-input}" != "call" ]; then
   VENV_PY="$DATA_DIR/muse-gadget-sdk/linux/.venv-wakeword/bin/python"
   "$VENV_PY" -c "import faster_whisper" 2>/dev/null && ok "faster-whisper installed" || ng "faster-whisper missing (run ./install.sh)"
 fi
+
+echo "== Monitoring and alerts =="
+if systemctl --user is-active --quiet muse-speaker-monitor.timer 2>/dev/null; then
+  ok "monitor timer is running (checks every 5 minutes)"
+else
+  ng "monitor timer is not running (run ./install.sh)"
+fi
+if [ -n "${ALERT_EMAIL:-}" ]; then
+  ok "ALERT_EMAIL is set"
+else
+  ng "ALERT_EMAIL is empty in $CONFIG_FILE (no alert recipient)"
+fi
+if [ -f "$CONFIG_DIR/smtp.env" ]; then
+  ok "smtp.env present (email sending configured)"
+else
+  info "smtp.env not found; the monitor logs state but cannot email yet"
+fi
