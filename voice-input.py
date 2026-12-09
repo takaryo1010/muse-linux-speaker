@@ -45,7 +45,7 @@ CHUNK_S = CHUNK_FRAMES / SAMPLE_RATE
 WAKE_SENSITIVITY = os.environ.get("WAKE_SENSITIVITY", "default")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 RMS_THRESHOLD = float(os.environ.get("VOICE_RMS_THRESHOLD", "500"))
-SILENCE_END_S = 1.2        # stop recording after this much trailing silence
+SILENCE_END_S = 0.9        # stop recording after this much trailing silence
 NO_SPEECH_TIMEOUT_S = 5.0  # give up when nothing is said after the wake word
 MAX_RECORD_S = 30.0
 
@@ -202,7 +202,9 @@ def transcribe(model, audio):
         thread = threading.Thread(target=ticker, daemon=True)
         thread.start()
     try:
-        segments, _info = model.transcribe(audio, language="ja", beam_size=1)
+        segments, _info = model.transcribe(
+            audio, language="ja", beam_size=1, vad_filter=True,
+            initial_prompt="これはMuseへの音声入力です。")
         return "".join(segment.text for segment in segments).strip()
     finally:
         stop.set()
