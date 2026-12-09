@@ -119,8 +119,9 @@ def synthesize_voice(text, cache_path):
     dic = "/var/lib/mecab/dic/open-jtalk/naist-jdic"
     voices = sorted(glob.glob("/usr/share/hts-voice/**/*.htsvoice",
                                recursive=True))
-    voices += sorted(glob.glob(
-        os.path.join(DATA_DIR, "hts-voice/**/*.htsvoice"), recursive=True))
+    voices += sorted(glob.glob(os.path.expanduser(
+        "~/.local/share/muse-speaker/hts-voice/**/*.htsvoice"),
+        recursive=True))
     if not open_jtalk or not os.path.isdir(dic) or not voices:
         return None
     # Prefer a female voice (tohoku-f01 / mei) when one is installed;
