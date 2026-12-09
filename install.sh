@@ -295,7 +295,11 @@ if command -v loginctl >/dev/null; then
 fi
 
 systemctl --user daemon-reload
-systemctl --user enable --now muse-speaker.service || \
+systemctl --user enable muse-speaker.service || \
+  warn "Service did not start yet (VM_ID may be unset). Check: systemctl --user status muse-speaker"
+# Restart (not just enable --now) so a re-run replaces an already-running
+# listener with the new code.
+systemctl --user restart muse-speaker.service || \
   warn "Service did not start yet (VM_ID may be unset). Check: systemctl --user status muse-speaker"
 
 # ------------------------------------------------------------ health monitor
