@@ -124,7 +124,8 @@ def synthesize_voice(text, cache_path):
     try:
         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
         subprocess.run(
-            [open_jtalk, "-x", dic, "-m", voices[0], "-ow", cache_path],
+            [open_jtalk, "-x", dic, "-m", voices[0],
+             "-fm", os.environ.get("SPEAK_PITCH", "4"), "-ow", cache_path],
             input=text.encode("utf-8"), timeout=20, check=True,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return read_wav_mono16(cache_path)

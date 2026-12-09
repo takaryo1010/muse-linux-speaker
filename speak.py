@@ -46,8 +46,10 @@ def synthesize(text, out_wav):
     binary, dic, voice = find_openjtalk()
     if not (binary and dic and voice):
         raise RuntimeError("Open JTalk is not installed")
+    # -fm shifts the pitch by semitones; the stock male voice is deep.
+    pitch = os.environ.get("SPEAK_PITCH", "4")
     subprocess.run(
-        [binary, "-x", dic, "-m", voice, "-ow", out_wav],
+        [binary, "-x", dic, "-m", voice, "-fm", pitch, "-ow", out_wav],
         input=text.encode("utf-8"), check=True,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
