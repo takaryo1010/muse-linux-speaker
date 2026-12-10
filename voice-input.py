@@ -64,7 +64,7 @@ WAKE_MODEL_DIR = os.environ.get(
     os.path.expanduser("~/.local/share/muse-speaker/wake-model"))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 RMS_THRESHOLD = float(os.environ.get("VOICE_RMS_THRESHOLD", "500"))
-SILENCE_END_S = 0.7        # stop recording after this much trailing silence
+SILENCE_END_S = 0.5        # stop recording after this much trailing silence
 NO_SPEECH_TIMEOUT_S = 5.0  # give up when nothing is said after the wake word
 MAX_RECORD_S = 30.0
 
@@ -236,6 +236,7 @@ def transcribe(model, audio):
     try:
         segments, _info = model.transcribe(
             audio, language="ja", beam_size=1, vad_filter=True,
+            without_timestamps=True, condition_on_previous_text=False,
             initial_prompt="これはMuseへの音声入力です。")
         return "".join(segment.text for segment in segments).strip()
     finally:
